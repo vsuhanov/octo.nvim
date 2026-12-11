@@ -24,6 +24,8 @@ local win_reset_opts = {
 ---@field file_panel FilePanel
 ---@field left_winid integer
 ---@field right_winid integer
+---@field conversation_winid integer?
+---@field pull_request PullRequest?
 ---@field files FileEntry[]
 ---@field selected_file_idx integer
 ---@field ready boolean
@@ -54,6 +56,7 @@ end
 function Layout:open(review)
   vim.cmd "tab split"
   self.tabpage = vim.api.nvim_get_current_tabpage()
+  self.pull_request = review.pull_request
   require("octo.reviews").reviews[tostring(self.tabpage)] = review
   self:init_layout()
 
@@ -89,7 +92,43 @@ function Layout:init_layout()
   vim.api.nvim_win_set_hl_ns(self.right_winid, constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS)
   vim.api.nvim_set_hl(constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS, "DiffText", { link = "OctoReviewDiffAddText" })
   vim.api.nvim_set_hl(constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS, "DiffChange", { link = "OctoReviewDiffAdd" })
+  self:open_conversation()
   self.file_panel:open()
+end
+
+function Layout:conversation_is_open()
+  return self.conversation_winid ~= nil and vim.api.nvim_win_is_valid(self.conversation_winid)
+end
+
+---Show the PR description and conversation in its own window of the review tab
+function Layout:open_conversation()
+  local conf = config.values.reviews.conversation
+  local pr = self.pull_request
+  if not conf.enabled or not pr or self:conversation_is_open() then
+    return
+  end
+  local current_win = vim.api.nvim_get_current_win()
+  vim.api.nvim_set_current_win(self.right_winid)
+  if conf.position == "right" then
+    vim.cmd "botright vsplit"
+    vim.cmd("vertical resize " .. conf.size)
+  else
+    vim.cmd "botright split"
+    vim.cmd("resize " .. conf.size)
+  end
+  self.conversation_winid = vim.api.nvim_get_current_win()
+  for opt, value in pairs(win_reset_opts) do
+    vim.api.nvim_set_option_value(opt, value, { win = self.conversation_winid, scope = "local" })
+  end
+  vim.wo[self.conversation_winid].winfixheight = conf.position ~= "right"
+  vim.wo[self.conversation_winid].winfixwidth = conf.position == "right"
+  local bufnr = pr.bufnr
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+    vim.api.nvim_win_set_buf(self.conversation_winid, bufnr)
+  else
+    vim.cmd("edit " .. string.format("octo://%s/pull/%s", pr.repo, pr.number))
+  end
+  vim.api.nvim_set_current_win(current_win)
 end
 
 --- Get the currently selected file
@@ -269,6 +308,11 @@ function Layout:recover_layout(state)
   vim.api.nvim_set_current_tabpage(self.tabpage)
   self.file_panel:close()
 
+  if self:conversation_is_open() then
+    pcall(vim.api.nvim_win_close, self.conversation_winid, true)
+    self.conversation_winid = nil
+  end
+
   if not state.left_win and not state.right_win then
     self:init_layout()
   elseif not state.left_win then
@@ -281,6 +325,9 @@ function Layout:recover_layout(state)
     vim.cmd "belowright vsp"
     self.right_winid = vim.api.nvim_get_current_win()
     self.file_panel:open()
+  end
+  if state.left_win ~= state.right_win then
+    self:open_conversation()
   end
 
   self.ready = true

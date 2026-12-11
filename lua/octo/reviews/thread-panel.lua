@@ -4,6 +4,92 @@ local vim = vim
 
 local M = {}
 
+---@type integer?
+M.float_winid = nil
+
+---@return boolean
+function M.uses_float()
+  return require("octo.config").values.reviews.thread_window == "float"
+end
+
+function M.close_float()
+  if M.float_winid and vim.api.nvim_win_is_valid(M.float_winid) then
+    pcall(vim.api.nvim_win_close, M.float_winid, true)
+  end
+  M.float_winid = nil
+end
+
+---Open a floating window over the diff for a thread buffer
+---@param bufnr integer
+---@param title string
+---@param enter boolean
+---@return integer
+function M.open_float(bufnr, title, enter)
+  M.close_float()
+  local width = math.min(100, math.floor(vim.o.columns * 0.7))
+  local height = math.max(10, math.floor(vim.o.lines * 0.4))
+  local winid = vim.api.nvim_open_win(bufnr, enter, {
+    relative = "editor",
+    width = width,
+    height = height,
+    row = math.floor((vim.o.lines - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    border = "rounded",
+    title = " " .. title .. " ",
+    title_pos = "center",
+  })
+  for opt, value in pairs {
+    diff = false,
+    scrollbind = false,
+    cursorbind = false,
+    foldenable = false,
+    foldcolumn = "0",
+    wrap = true,
+  } do
+    vim.api.nvim_set_option_value(opt, value, { win = winid, scope = "local" })
+  end
+  M.float_winid = winid
+  return winid
+end
+
+---Show a thread buffer next to the diff: in the alternative diff window or in a float
+---@param thread_buffer OctoBuffer
+---@param split OctoSplit
+---@param file FileEntry
+---@param opts { enter: boolean, title: string }
+---@return integer? winid
+function M.present_thread_buffer(thread_buffer, split, file, opts)
+  local file_win = file:get_win(split)
+  local close = function()
+    M.hide_thread_buffer(split, file)
+    if vim.api.nvim_win_is_valid(file_win) then
+      vim.api.nvim_set_current_win(file_win)
+    end
+  end
+
+  if M.uses_float() then
+    local winid = M.open_float(thread_buffer.bufnr, opts.title, opts.enter)
+    thread_buffer:configure()
+    vim.keymap.set("n", "q", close, { buffer = thread_buffer.bufnr, nowait = true })
+    return winid
+  end
+
+  local alt_win = file:get_alternative_win(split)
+  if not vim.api.nvim_win_is_valid(alt_win) then
+    return nil
+  end
+  vim.api.nvim_win_set_buf(alt_win, thread_buffer.bufnr)
+  if opts.enter then
+    vim.api.nvim_set_current_win(alt_win)
+  end
+  thread_buffer:configure()
+  vim.keymap.set("n", "q", close, { buffer = thread_buffer.bufnr })
+  vim.api.nvim_buf_call(thread_buffer.bufnr, function()
+    vim.cmd [[diffoff!]]
+  end)
+  return alt_win
+end
+
 ---Show review threads under cursor if there are any
 ---@param jump_to_buffer boolean
 function M.show_review_threads(jump_to_buffer)
@@ -61,27 +147,18 @@ function M.show_review_threads(jump_to_buffer)
   -- render thread buffer if there are threads at the current line
   if #threads_at_cursor > 0 then
     review.layout:ensure_layout()
-    local alt_win = file:get_alternative_win(split)
-    if vim.api.nvim_win_is_valid(alt_win) then
-      local thread_buffer = M.create_thread_buffer(threads_at_cursor, pr.repo, pr.number, split, file.path)
-      if thread_buffer then
-        table.insert(file.associated_bufs, thread_buffer.bufnr)
-        vim.api.nvim_win_set_buf(alt_win, thread_buffer.bufnr)
-        thread_buffer:configure()
-
-        vim.keymap.set("n", "q", function()
-          M.hide_thread_buffer(split, file)
-          local file_win = file:get_win(split)
-          if vim.api.nvim_win_is_valid(file_win) then
-            vim.api.nvim_set_current_win(file_win)
-          end
-        end, { buffer = thread_buffer.bufnr })
-
-        if jump_to_buffer then
-          vim.api.nvim_set_current_win(alt_win)
-        end
+    if M.uses_float() and not jump_to_buffer then
+      return
+    end
+    local thread_buffer = M.create_thread_buffer(threads_at_cursor, pr.repo, pr.number, split, file.path)
+    if thread_buffer then
+      table.insert(file.associated_bufs, thread_buffer.bufnr)
+      local winid = M.present_thread_buffer(thread_buffer, split, file, {
+        enter = jump_to_buffer,
+        title = "Threads · q closes",
+      })
+      if winid and not M.uses_float() then
         vim.api.nvim_buf_call(thread_buffer.bufnr, function()
-          vim.cmd [[diffoff!]]
           pcall(vim.cmd.normal, "]c")
         end)
       end
@@ -95,6 +172,10 @@ end
 ---@param split OctoSplit
 ---@param file FileEntry
 function M.hide_thread_buffer(split, file)
+  if M.uses_float() then
+    M.close_float()
+    return
+  end
   local alt_buf = file:get_alternative_buf(split)
   local alt_win = file:get_alternative_win(split)
   if vim.api.nvim_win_is_valid(alt_win) and vim.api.nvim_buf_is_valid(alt_buf) then

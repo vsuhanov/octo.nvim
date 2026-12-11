@@ -458,7 +458,7 @@ function Review:add_comment(isSuggestion)
   self.layout:ensure_layout()
 
   local alt_win = file:get_alternative_win(split)
-  if vim.api.nvim_win_is_valid(alt_win) then
+  if thread_panel.uses_float() or vim.api.nvim_win_is_valid(alt_win) then
     local pr = file.pull_request
 
     -- create a thread stub representing the new comment
@@ -488,12 +488,12 @@ function Review:add_comment(isSuggestion)
     -- Make sure review thread panel is visible if not already
     -- The thread panel could be hidden if user has `reviews.auto_show_threads` set to false in their config
     -- or, less likely, if the add comment command is invoked before the autocmd has concluded,
-    thread_panel.show_review_threads(false)
+    if not thread_panel.uses_float() then
+      thread_panel.show_review_threads(false)
+    end
     local thread_buffer = thread_panel.create_thread_buffer(threads, pr.repo, pr.number, split, file.path)
     if thread_buffer then
       table.insert(file.associated_bufs, thread_buffer.bufnr)
-      vim.api.nvim_win_set_buf(alt_win, thread_buffer.bufnr)
-      vim.api.nvim_set_current_win(alt_win)
       if isSuggestion then
         local lines = vim.api.nvim_buf_get_lines(current_bufnr, line1 - 1, line2 --[[@as integer]], false)
         local suggestion = { "```suggestion" }
@@ -502,18 +502,12 @@ function Review:add_comment(isSuggestion)
         vim.api.nvim_buf_set_lines(thread_buffer.bufnr, -3, -2, false, suggestion)
         vim.bo[thread_buffer.bufnr].modified = false
       end
-      thread_buffer:configure()
-      vim.cmd [[diffoff!]]
+      thread_panel.present_thread_buffer(thread_buffer, split, file, {
+        enter = true,
+        title = (isSuggestion and "Suggestion" or "Comment") .. " · :w saves, q closes",
+      })
       vim.cmd [[normal! vvGk]]
       vim.cmd [[startinsert]]
-
-      vim.keymap.set("n", "q", function()
-        thread_panel.hide_thread_buffer(split, file)
-        local file_win = file:get_win(split)
-        if vim.api.nvim_win_is_valid(file_win) then
-          vim.api.nvim_set_current_win(file_win)
-        end
-      end, { buffer = thread_buffer.bufnr })
     end
   else
     utils.error("Cannot find diff window " .. alt_win)

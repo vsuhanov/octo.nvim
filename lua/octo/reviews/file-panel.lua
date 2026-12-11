@@ -102,9 +102,16 @@ function FilePanel:open()
   --vim.cmd("wincmd H")
   --vim.cmd("vsp")
   --vim.cmd("vertical resize " .. self.width)
-  vim.cmd "sp"
-  vim.cmd "wincmd J"
-  vim.cmd("resize " .. self.size)
+  local position = conf.file_panel.position
+  if position == "left" or position == "right" then
+    vim.cmd "vsp"
+    vim.cmd(position == "left" and "wincmd H" or "wincmd L")
+    vim.cmd("vertical resize " .. conf.file_panel.width)
+  else
+    vim.cmd "sp"
+    vim.cmd "wincmd J"
+    vim.cmd("resize " .. self.size)
+  end
   self.winid = vim.api.nvim_get_current_win()
 
   vim.cmd("buffer " .. self.bufid)

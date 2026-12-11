@@ -62,6 +62,8 @@ local M = {}
 
 ---@class OctoConfigFilePanel
 ---@field size number
+---@field position "bottom" | "left" | "right"
+---@field width number
 ---@field icons boolean|fun(name: string, ext: string): string?, string?
 
 ---@class OctoConfigUi
@@ -74,9 +76,16 @@ local M = {}
 ---@class OctoConfigIssues
 ---@field order_by OctoConfigOrderBy
 
+---@class OctoConfigReviewsConversation
+---@field enabled boolean
+---@field position "bottom" | "right"
+---@field size number
+
 ---@class OctoConfigReviews
 ---@field auto_show_threads boolean
 ---@field focus OctoSplit
+---@field thread_window "split" | "float"
+---@field conversation OctoConfigReviewsConversation
 ---@field show_virtual_text boolean
 
 ---@class OctoConfigDiscussions
@@ -303,6 +312,12 @@ function M.get_default_values()
     reviews = {
       auto_show_threads = true, -- automatically show comment threads on cursor move
       focus = "right", -- focus right buffer on diff open
+      thread_window = "split", -- "split" shows threads in the other diff window, "float" in a floating window over the diff
+      conversation = {
+        enabled = false, -- show the PR description and conversation in the review tab
+        position = "bottom", -- "bottom" or "right"
+        size = 15, -- rows when at the bottom, columns when on the right
+      },
       show_virtual_text = true, -- show virtual text with comment count and date
     },
     runs = {
@@ -324,7 +339,9 @@ function M.get_default_values()
       use_branch_name_as_title = false, -- sets branch name to be the name for the PR
     },
     file_panel = {
-      size = 10, -- changed files panel rows
+      size = 10, -- changed files panel rows when at the bottom
+      position = "bottom", -- "bottom", "left" or "right"
+      width = 40, -- changed files panel columns when on the left or right
       icons = true, -- true = nvim-web-devicons, false = disabled, function = custom provider
     },
     colors = { -- used for highlight groups (see Colors section below)
@@ -722,6 +739,12 @@ function M.validate_config()
 
     validate_type(config.reviews.auto_show_threads, "reviews.auto_show_threads", "boolean")
     validate_string_enum(config.reviews.focus, "reviews.focus", { "right", "left" })
+    validate_string_enum(config.reviews.thread_window, "reviews.thread_window", { "split", "float" })
+    if validate_type(config.reviews.conversation, "reviews.conversation", "table") then
+      validate_type(config.reviews.conversation.enabled, "reviews.conversation.enabled", "boolean")
+      validate_string_enum(config.reviews.conversation.position, "reviews.conversation.position", { "bottom", "right" })
+      validate_type(config.reviews.conversation.size, "reviews.conversation.size", "number")
+    end
   end
 
   local function validate_pull_requests()
@@ -834,6 +857,8 @@ function M.validate_config()
     validate_notifications()
     if validate_type(config.file_panel, "file_panel", "table") then
       validate_type(config.file_panel.size, "file_panel.size", "number")
+      validate_string_enum(config.file_panel.position, "file_panel.position", { "bottom", "left", "right" })
+      validate_type(config.file_panel.width, "file_panel.width", "number")
       validate_type(config.file_panel.icons, "file_panel.icons", { "boolean", "function" })
       if rawget(config.file_panel, "use_icons") ~= nil then
         err("file_panel.use_icons", "`file_panel.use_icons` is no longer supported; use `file_panel.icons = false`")
