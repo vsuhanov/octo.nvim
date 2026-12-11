@@ -78,7 +78,7 @@ local M = {}
 
 ---@class OctoConfigReviewsConversation
 ---@field enabled boolean
----@field position "bottom" | "right"
+---@field position "bottom" | "right" | "files"
 ---@field size number
 
 ---@class OctoConfigReviews
@@ -315,8 +315,8 @@ function M.get_default_values()
       thread_window = "split", -- "split" shows threads in the other diff window, "float" in a floating window over the diff
       conversation = {
         enabled = false, -- show the PR description and conversation in the review tab
-        position = "bottom", -- "bottom" or "right"
-        size = 15, -- rows when at the bottom, columns when on the right
+        position = "bottom", -- "bottom", "right", or "files" (below the changed files panel when it is on a side)
+        size = 15, -- rows at the bottom or below the files, columns on the right
       },
       show_virtual_text = true, -- show virtual text with comment count and date
     },
@@ -742,7 +742,7 @@ function M.validate_config()
     validate_string_enum(config.reviews.thread_window, "reviews.thread_window", { "split", "float" })
     if validate_type(config.reviews.conversation, "reviews.conversation", "table") then
       validate_type(config.reviews.conversation.enabled, "reviews.conversation.enabled", "boolean")
-      validate_string_enum(config.reviews.conversation.position, "reviews.conversation.position", { "bottom", "right" })
+      validate_string_enum(config.reviews.conversation.position, "reviews.conversation.position", { "bottom", "right", "files" })
       validate_type(config.reviews.conversation.size, "reviews.conversation.size", "number")
     end
   end

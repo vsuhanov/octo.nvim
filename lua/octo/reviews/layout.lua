@@ -92,8 +92,14 @@ function Layout:init_layout()
   vim.api.nvim_win_set_hl_ns(self.right_winid, constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS)
   vim.api.nvim_set_hl(constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS, "DiffText", { link = "OctoReviewDiffAddText" })
   vim.api.nvim_set_hl(constants.OCTO_REVIEW_RIGHT_HIGHLIGHT_NS, "DiffChange", { link = "OctoReviewDiffAdd" })
-  self:open_conversation()
+  local below_files = config.values.reviews.conversation.position == "files"
+  if not below_files then
+    self:open_conversation()
+  end
   self.file_panel:open()
+  if below_files then
+    self:open_conversation()
+  end
 end
 
 function Layout:conversation_is_open()
@@ -109,7 +115,12 @@ function Layout:open_conversation()
   end
   local current_win = vim.api.nvim_get_current_win()
   vim.api.nvim_set_current_win(self.right_winid)
-  if conf.position == "right" then
+  local below_files = conf.position == "files" and self.file_panel:is_open()
+  if below_files then
+    vim.api.nvim_set_current_win(self.file_panel.winid)
+    vim.cmd "belowright split"
+    vim.cmd("resize " .. conf.size)
+  elseif conf.position == "right" then
     vim.cmd "botright vsplit"
     vim.cmd("vertical resize " .. conf.size)
   else
@@ -121,7 +132,7 @@ function Layout:open_conversation()
     vim.api.nvim_set_option_value(opt, value, { win = self.conversation_winid, scope = "local" })
   end
   vim.wo[self.conversation_winid].winfixheight = conf.position ~= "right"
-  vim.wo[self.conversation_winid].winfixwidth = conf.position == "right"
+  vim.wo[self.conversation_winid].winfixwidth = conf.position ~= "bottom"
   local bufnr = pr.bufnr
   if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
     vim.api.nvim_win_set_buf(self.conversation_winid, bufnr)
