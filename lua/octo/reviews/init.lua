@@ -375,6 +375,16 @@ function Review:submit(event)
           utils.info "Review was submitted successfully!"
           pcall(vim.api.nvim_win_close, winid, 0)
           self.layout:close()
+          vim.api.nvim_exec_autocmds("User", {
+            pattern = "OctoReviewSubmitted",
+            data = {
+              repo = self.pull_request.repo,
+              number = self.pull_request.number,
+              url = string.format("https://github.com/%s/pull/%s", self.pull_request.repo, self.pull_request.number),
+              review_id = review_id,
+              event = event,
+            },
+          })
         end,
       },
     },
@@ -683,6 +693,72 @@ function M.start_or_resume_review()
     local current_review = Review:new(pull_request)
     current_review:start_or_resume()
   end)
+end
+
+---Find the tab of an open review of a pull request
+---@param repo string
+---@param number integer
+---@return integer?
+function M.find_review_tab(repo, number)
+  for tab, review in pairs(M.reviews) do
+    local pr = review.pull_request
+    local handle = tonumber(tab)
+    if
+      pr.repo == repo
+      and tonumber(pr.number) == tonumber(number)
+      and handle
+      and vim.api.nvim_tabpage_is_valid(handle)
+    then
+      return handle
+    end
+  end
+end
+
+---Open a pull request in a new tab and start or resume a review in that same tab.
+---Switches to the review tab when one is already open for the pull request.
+---@param repo string
+---@param number integer
+---@param opts? { cwd?: string }
+function M.review_pr(repo, number, opts)
+  opts = opts or {}
+  local existing = M.find_review_tab(repo, number)
+  if existing then
+    vim.api.nvim_set_current_tabpage(existing)
+    return
+  end
+
+  vim.cmd "tabnew"
+  if opts.cwd and opts.cwd ~= "" then
+    vim.cmd("tcd " .. vim.fn.fnameescape(opts.cwd))
+  end
+  vim.cmd("edit " .. vim.fn.fnameescape(string.format("octo://%s/pull/%s", repo, number)))
+  local bufnr = vim.api.nvim_get_current_buf()
+
+  local tries = 150
+  local function start_when_loaded()
+    if not vim.api.nvim_buf_is_valid(bufnr) then
+      return
+    end
+    local buffer = octo_buffers[bufnr]
+    if not (buffer and buffer.node) then
+      tries = tries - 1
+      if tries <= 0 then
+        utils.error(string.format("Timed out loading %s#%s", repo, number))
+        return
+      end
+      vim.defer_fn(start_when_loaded, 200)
+      return
+    end
+    if vim.api.nvim_get_current_buf() ~= bufnr then
+      return
+    end
+    buffer:get_pr(function(pull_request)
+      local review = Review:new(pull_request)
+      review.in_current_tab = true
+      review:start_or_resume()
+    end)
+  end
+  start_when_loaded()
 end
 
 function M.discard_review()

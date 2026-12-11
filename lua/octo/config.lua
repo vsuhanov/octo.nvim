@@ -109,6 +109,7 @@ local M = {}
 ---@field order_by OctoConfigOrderBy
 ---@field always_select_remote_on_create boolean
 ---@field use_branch_name_as_title boolean
+---@field open_in_review boolean
 
 ---@class OctoConfigOrderBy
 ---@field field string
@@ -337,6 +338,7 @@ function M.get_default_values()
       },
       always_select_remote_on_create = false, -- always give prompt to select base remote repo when creating PRs
       use_branch_name_as_title = false, -- sets branch name to be the name for the PR
+      open_in_review = false, -- selecting a PR in `Octo pr list` opens it in a review tab instead of the PR buffer
     },
     file_panel = {
       size = 10, -- changed files panel rows when at the bottom
@@ -756,6 +758,7 @@ function M.validate_config()
       validate_type(config.pull_requests.order_by.direction, "pull_requests.order_by.direction", "string")
     end
     validate_type(config.pull_requests.always_select_remote_on_create, "always_select_remote_on_create", "boolean")
+    validate_type(config.pull_requests.open_in_review, "pull_requests.open_in_review", "boolean")
     validate_type(config.pull_requests.use_branch_name_as_title, "use_branch_name_as_title", "boolean")
   end
 

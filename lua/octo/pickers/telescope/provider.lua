@@ -314,12 +314,17 @@ function M.pull_requests(opts)
     return
   end
 
+  local cfg = octo_config.values
+
   local replace = opts.cb and create_replace(opts.cb) or open_buffer
+  if not opts.cb and cfg.pull_requests.open_in_review then
+    replace = create_replace(function(selected)
+      require("octo.reviews").review_pr(selected.obj.repository.nameWithOwner, selected.obj.number)
+    end)
+  end
   utils.pop_key(opts, "cb")
 
   local owner, name = utils.split_repo(repo)
-
-  local cfg = octo_config.values
 
   utils.info "Fetching pull requests (this may take a while) ..."
   gh.api.graphql {

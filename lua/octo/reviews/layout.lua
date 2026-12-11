@@ -54,7 +54,9 @@ end
 
 ---@param review Review
 function Layout:open(review)
-  vim.cmd "tab split"
+  if not review.in_current_tab then
+    vim.cmd "tab split"
+  end
   self.tabpage = vim.api.nvim_get_current_tabpage()
   self.pull_request = review.pull_request
   require("octo.reviews").reviews[tostring(self.tabpage)] = review
